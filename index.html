@@ -50,6 +50,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
+window.__horseGameBooted=true;
 const root=document.getElementById('game');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ac7e8);scene.fog=new THREE.Fog(0x9ac7e8,65,260);
 const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,900);
@@ -153,5 +154,28 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last
 requestAnimationFrame(animate);
 function resize(){const portrait=window.matchMedia('(orientation: portrait), (max-aspect-ratio: 1/1)').matches;camera.aspect=innerWidth/innerHeight;camera.fov=portrait?72:58;camera.updateProjectionMatrix();if(racers.length){const lanes=lanePositions();racers.forEach((r,i)=>{r.lane=lanes[i+1];r.group.position.x=r.lane})}renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight)}
 addEventListener('resize',resize);addEventListener('orientationchange',()=>setTimeout(resize,180));resize();document.addEventListener('visibilitychange',()=>{last=performance.now()});
+</script>
+<script>
+/* Fallback diagnostics for mobile browsers when the Three.js module fails to boot. */
+(function(){
+ const hint=()=>document.querySelector('#startPanel .hint');
+ const report=(message)=>{
+  const h=hint();
+  if(h) h.textContent='خطای اجرای بازی: '+String(message||'ماژول بازی بارگذاری نشد').slice(0,180);
+ };
+ window.addEventListener('error',function(e){
+  if(e && (e.message || e.filename)) report(e.message || e.filename);
+ });
+ window.addEventListener('unhandledrejection',function(e){
+  const r=e && e.reason;
+  report(r && (r.message || r) || 'خطای بارگذاری مدل یا ماژول');
+ });
+ const b=document.getElementById('start');
+ if(b) b.addEventListener('click',function(){
+  setTimeout(function(){
+   if(!window.__horseGameBooted) report('کد سه‌بعدی اجرا نشده؛ صفحه را با Chrome باز کن و اتصال اینترنت را بررسی کن.');
+  },900);
+ });
+})();
 </script>
 </body></html>
