@@ -19,10 +19,12 @@ jobs:
     steps:
       - name: Install tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          python -m pip install --upgrade yt-dlp requests beautifulsoup4 pillow playwright
-          python -m playwright install --with-deps chromium
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python -m pip install --disable-pip-version-check yt-dlp requests beautifulsoup4 pillow playwright
+          python -m playwright install chromium
 
       - name: Capture source diagnostics
         env:
@@ -220,9 +222,9 @@ jobs:
                   page.on("request", lambda r: found.append(r.url) if re.search(r"\\.(m3u8|mp4|mpd|m4v|webm|m4s|ts)(?:$|[?#])", r.url, re.I) else None)
                   page.on("console", lambda m: print("BROWSER:", m.type, m.text[:300]) if m.type == "error" else None)
                   try:
-                      response = await page.goto(target, wait_until="domcontentloaded", timeout=90000)
+                      response = await page.goto(target, wait_until="domcontentloaded", timeout=35000)
                       print("Chromium navigation:", response.status if response else "no response", page.url)
-                      await page.wait_for_timeout(18000)
+                      await page.wait_for_timeout(5000)
                       # A normal click is attempted only on visible play controls; no login or restriction bypass.
                       for selector in ['video', 'button[aria-label*="پخش"]', 'button[aria-label*="Play"]', '.vjs-big-play-button']:
                           try:
@@ -233,7 +235,7 @@ jobs:
                                   break
                           except Exception:
                               pass
-                      await page.wait_for_timeout(12000)
+                      await page.wait_for_timeout(4000)
                       data = await page.evaluate('''() => ({
                         title: document.title,
                         videos: [...document.querySelectorAll('video')].map(v => ({src:v.src,currentSrc:v.currentSrc,readyState:v.readyState,duration:v.duration})),
@@ -313,13 +315,12 @@ jobs:
 
           last_code = 1
           for candidate in urls_to_try:
-              for channel in ("stable", "nightly"):
-                  if channel == "nightly":
-                      subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", "--pre", "yt-dlp"], check=False)
+              for channel in ("stable",):
                   cmd = [
                       sys.executable, "-m", "yt_dlp", "--verbose", "--write-pages",
-                      "--no-playlist", "--force-ipv4", "--retries", "3",
-                      "--extractor-retries", "3", "--user-agent", headers["User-Agent"],
+                      "--no-playlist", "--force-ipv4", "--retries", "1",
+                      "--extractor-retries", "1", "--socket-timeout", "15",
+                      "--user-agent", headers["User-Agent"],
                       "-f", "bv*+ba/b", "--merge-output-format", "mp4",
                       "-o", "work/race.%(ext)s", candidate
                   ]
