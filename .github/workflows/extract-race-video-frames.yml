@@ -203,12 +203,12 @@ jobs:
                           except Exception:
                               pass
                       await page.wait_for_timeout(12000)
-                      data = await page.evaluate("""() => ({
+                      data = await page.evaluate('''() => ({
                         title: document.title,
                         videos: [...document.querySelectorAll('video')].map(v => ({src:v.src,currentSrc:v.currentSrc,readyState:v.readyState,duration:v.duration})),
                         resources: performance.getEntriesByType('resource').map(x=>x.name).filter(x=>/m3u8|mp4|mpd|video|stream|manifest/i.test(x)),
                         text: document.body.innerText.slice(0,5000)
-                      })""")
+                      })''')
                       data["network_candidates"] = sorted(set(found))
                       Path("diagnostics").mkdir(exist_ok=True)
                       Path("diagnostics/aparat-browser.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
