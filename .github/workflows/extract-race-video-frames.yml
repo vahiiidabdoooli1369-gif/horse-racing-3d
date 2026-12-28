@@ -21,6 +21,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade yt-dlp pillow
+      - name: Capture public page diagnostics
+        env:
+          VIDEO_URL: ${{ inputs.video_url }}
+        run: |
+          mkdir -p diagnostics
+          curl -L --max-time 45 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" -D diagnostics/page-headers.txt "$VIDEO_URL" -o diagnostics/video-page.html || true
+          curl -L --max-time 45 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" -D diagnostics/embed-headers.txt "https://www.aparat.com/video/video/embed/vt/frame/showvideo/yes/videohash/cjs5757" -o diagnostics/embed-page.html || true
+          echo "Downloaded diagnostic page sizes:"
+          wc -c diagnostics/* || true
+          echo "Possible player/media markers:"
+          grep -Eo '(__NEXT_DATA__|multiSRC|m3u8|mp4|videoTitle|embed_url|og:title)' diagnostics/*.html | sort | uniq -c || true
       - name: Download video (multiple compatible methods)
         env:
           VIDEO_URL: ${{ inputs.video_url }}
@@ -75,7 +86,18 @@ jobs:
               sheet.save(f"sheets/contact-sheet-{start//16+1:03d}.jpg", quality=88)
           print(f"Extracted {len(files)} frames and {len(list(Path('sheets').glob('*.jpg')))} sheets")
           PY
+      - name: Upload diagnostic pages even when download fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aparat-download-diagnostics
+          path: |
+            diagnostics/
+            work/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload video and frame artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: race-video-frames
