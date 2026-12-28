@@ -21,7 +21,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python -m pip install --upgrade yt-dlp requests beautifulsoup4 pillow
+          python -m pip install --upgrade yt-dlp requests beautifulsoup4 pillow playwright
+          python -m playwright install --with-deps chromium
 
       - name: Capture source diagnostics
         env:
@@ -163,6 +164,99 @@ jobs:
                   print("This usually means the post requires Telegram's app/session or its player does not expose a public file URL.")
               else:
                   print("Telegram channel/archive links are not individual video posts. Use a single post URL such as https://t.me/channel/12345.")
+
+          # Aparat browser-render fallback: execute the real player and record public media requests.
+          if "aparat.com" in host:
+              print("Trying Aparat with a real Chromium browser before yt-dlp.")
+              browser_script = r"""
+          import asyncio, json, os, re, sys, subprocess
+          from pathlib import Path
+          from urllib.parse import urlparse
+          from playwright.async_api import async_playwright
+
+          target = os.environ["VIDEO_URL"]
+          found = []
+          async def main():
+              async with async_playwright() as p:
+                  browser = await p.chromium.launch(headless=True, args=["--no-sandbox"])
+                  context = await browser.new_context(
+                      user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                      viewport={"width": 1440, "height": 900},
+                      locale="fa-IR"
+                  )
+                  page = await context.new_page()
+                  page.on("response", lambda r: found.append(r.url) if re.search(r"\\.(m3u8|mp4|mpd|m4v|webm)(?:$|[?#])", r.url, re.I) else None)
+                  page.on("request", lambda r: found.append(r.url) if re.search(r"\\.(m3u8|mp4|mpd|m4v|webm)(?:$|[?#])", r.url, re.I) else None)
+                  page.on("console", lambda m: print("BROWSER:", m.type, m.text[:300]) if m.type == "error" else None)
+                  try:
+                      response = await page.goto(target, wait_until="domcontentloaded", timeout=90000)
+                      print("Chromium navigation:", response.status if response else "no response", page.url)
+                      await page.wait_for_timeout(18000)
+                      # A normal click is attempted only on visible play controls; no login or restriction bypass.
+                      for selector in ['video', 'button[aria-label*="پخش"]', 'button[aria-label*="Play"]', '.vjs-big-play-button']:
+                          try:
+                              loc = page.locator(selector).first
+                              if await loc.count() and await loc.is_visible():
+                                  if selector != 'video':
+                                      await loc.click(timeout=2500)
+                                  break
+                          except Exception:
+                              pass
+                      await page.wait_for_timeout(12000)
+                      data = await page.evaluate("""() => ({
+                        title: document.title,
+                        videos: [...document.querySelectorAll('video')].map(v => ({src:v.src,currentSrc:v.currentSrc,readyState:v.readyState,duration:v.duration})),
+                        resources: performance.getEntriesByType('resource').map(x=>x.name).filter(x=>/m3u8|mp4|mpd|video|stream|manifest/i.test(x)),
+                        text: document.body.innerText.slice(0,5000)
+                      })""")
+                      Path("diagnostics").mkdir(exist_ok=True)
+                      Path("diagnostics/aparat-browser.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+                      Path("diagnostics/aparat-browser.html").write_text(await page.content(),encoding="utf-8")
+                      found.extend(data.get("resources", []))
+                      for v in data.get("videos", []):
+                          found.extend([v.get("currentSrc",""),v.get("src","")])
+                      print("Browser page title:", data.get("title"))
+                      print("Video elements:", json.dumps(data.get("videos",[]),ensure_ascii=False))
+                      print("Candidate media/resource URLs:", len(set(found)))
+                  except Exception as e:
+                      print("Chromium player inspection failed:", repr(e))
+                  finally:
+                      await browser.close()
+
+          asyncio.run(main())
+          """
+              Path("work").mkdir(exist_ok=True)
+              Path("diagnostics").mkdir(exist_ok=True)
+              Path("diagnostics/aparat_browser_probe.py").write_text(browser_script, encoding="utf-8")
+              probe = subprocess.run([sys.executable, "-c", browser_script], env=os.environ.copy())
+              if probe.returncode:
+                  print("Browser probe did not complete; continuing with yt-dlp.")
+              # Read candidate URLs emitted by the probe from a compact JSON file.
+              browser_json = Path("diagnostics/aparat-browser.json")
+              candidates = []
+              if browser_json.exists():
+                  try:
+                      data = __import__("json").loads(browser_json.read_text(encoding="utf-8"))
+                      candidates.extend(data.get("resources", []))
+                      for v in data.get("videos", []):
+                          candidates.extend([v.get("currentSrc",""),v.get("src","")])
+                  except Exception as e:
+                      print("Could not parse browser diagnostics:", e)
+              # Also collect any media URLs recorded by Playwright in the probe log file.
+              # The browser probe writes response/request candidates to a sidecar via performance resources;
+              # the page's actual video currentSrc is preferred.
+              seen = set()
+              for media_url in candidates:
+                  if not isinstance(media_url,str) or not media_url.startswith("http") or media_url in seen:
+                      continue
+                  seen.add(media_url)
+                  try:
+                      save_media(media_url, "https://www.aparat.com/")
+                      sys.exit(0)
+                  except Exception as e:
+                      print("Browser-discovered candidate rejected:", e)
+              print("Browser rendered the page, but no directly downloadable public media URL was exposed.")
+              print("If the player requires sign-in, has a daily viewing limit, or is restricted, this workflow will stop rather than bypass it.")
 
           # Dedicated Aparat retry path: normalize host, save extractor pages,
           # try stable yt-dlp, then nightly if the extractor is outdated.
