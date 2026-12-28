@@ -50,7 +50,6 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
-window.__horseGameBooted=true;
 const root=document.getElementById('game');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ac7e8);scene.fog=new THREE.Fog(0x9ac7e8,65,260);
 const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.1,900);
@@ -141,6 +140,8 @@ bindHold('left',-1);bindHold('right',1);
 const boostBtn=document.getElementById('boost');boostBtn.addEventListener('pointerdown',e=>{e.preventDefault();boosting=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>boostBtn.addEventListener(ev,()=>boosting=false));
 document.getElementById('start').onclick=startGame;document.getElementById('again').onclick=()=>{document.getElementById('endPanel').style.display='none';startGame()};
 setupRace();
+// Mark boot complete only after renderer creation and all UI controls are wired.
+window.__horseGameBooted=true;
 function update(dt){
  if(!started||!player)return;elapsed+=dt;const speed=baseSpeed+(boosting?9:0);distance+=speed*dt;playerX=THREE.MathUtils.clamp(playerX+steer*dt*7,-7,7);player.position.x=THREE.MathUtils.damp(player.position.x,playerX,8,dt);player.rotation.z=THREE.MathUtils.damp(player.rotation.z,-steer*.12,5,dt);
  player.position.z-=speed*dt;racers.forEach(r=>{r.offset+=((speed-r.speed)*.5)*dt;r.group.position.z=player.position.z+r.offset;r.group.position.x=r.lane+Math.sin(elapsed*.7+r.phase)*.55;if(r.offset>16)r.offset=-90-Math.random()*35});
@@ -173,7 +174,7 @@ addEventListener('resize',resize);addEventListener('orientationchange',()=>setTi
  const b=document.getElementById('start');
  if(b) b.addEventListener('click',function(){
   setTimeout(function(){
-   if(!window.__horseGameBooted) report('کد سه‌بعدی اجرا نشده؛ صفحه را با Chrome باز کن و اتصال اینترنت را بررسی کن.');
+   if(!window.__horseGameBooted) report('موتور سه‌بعدی راه‌اندازی نشده است؛ احتمالاً مرورگر یا WebGL خطا داده. از صفحه عکس بگیر و بفرست.');
   },900);
  });
 })();
