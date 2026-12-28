@@ -72,6 +72,16 @@ jobs:
               if referer:
                   h["Referer"] = referer
               print(f"Trying media URL: {url[:180]}")
+              if urlparse(url).path.lower().endswith(".m3u8"):
+                  out = "work/race.mp4"
+                  cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-headers",
+                         "Referer: " + (referer or "https://t.me/") + "\\r\\n",
+                         "-i", url, "-c", "copy", out]
+                  subprocess.run(cmd, check=True)
+                  if Path(out).stat().st_size < 100_000:
+                      raise RuntimeError("HLS download is unexpectedly small")
+                  print(f"Downloaded HLS stream to {out}")
+                  return out
               with session.get(url, headers=h, stream=True, timeout=(25, 180)) as r:
                   r.raise_for_status()
                   ctype = r.headers.get("content-type", "").lower()
