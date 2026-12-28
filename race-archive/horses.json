@@ -1,0 +1,120 @@
+[
+  {
+    "id": "mofakham-moazami",
+    "name": "مفخم معظمی",
+    "aliases": [],
+    "records": [
+      {
+        "date": "۱۴۰۵/۰۳/۳۰",
+        "venue": "گنبدکاووس",
+        "class": "۵",
+        "distance_m": 1200,
+        "rank": 3,
+        "jockey": "رامین قهرمانی",
+        "post_url": "https://t.me/s/sanie59?before=87765",
+        "video_master": "https://aparat.com/v/exi0z46",
+        "video_mix": "https://aparat.com/v/cjs5757",
+        "video_status": "لینک در آرشیو؛ پخش مستقیم هنوز آزمایش نشده"
+      }
+    ]
+  },
+  {
+    "id": "shokaye-aqil",
+    "name": "شوکای عقیل",
+    "aliases": [],
+    "records": [
+      {
+        "date": "۱۴۰۵/۰۵/۰۹",
+        "venue": "گنبدکاووس",
+        "class": "۵",
+        "distance_m": 1700,
+        "rank": 4,
+        "jockey": "آق‌اویلی بشگرد",
+        "post_url": "https://t.me/s/sanie59?before=89264",
+        "video_status": "پست آرشیو پیدا شده؛ لینک مستقیم ویدئو نیازمند استخراج"
+      }
+    ]
+  },
+  {
+    "id": "spartacus-torkan",
+    "name": "اسپارتاکوس ترکان",
+    "aliases": [],
+    "records": [
+      {
+        "date": "۱۴۰۴/۰۷",
+        "venue": "گنبدکاووس",
+        "class": "۶",
+        "distance_m": 1000,
+        "rank": 1,
+        "jockey": "آرمین آق‌آتابای",
+        "post_url": "https://t.me/s/sanie59?after=81526",
+        "video_status": "پست آرشیو پیدا شده"
+      }
+    ]
+  },
+  {
+    "id": "toofan-abresham",
+    "name": "طوفان ابریشم",
+    "aliases": [],
+    "records": [
+      {
+        "date": "۱۴۰۴/۱۱",
+        "venue": "گنبدکاووس",
+        "class": "۶",
+        "distance_m": 2200,
+        "rank": 1,
+        "jockey": "محمدصفا آموت",
+        "post_url": "https://t.me/s/sanie59?before=85504",
+        "video_status": "پست آرشیو پیدا شده"
+      }
+    ]
+  },
+  {
+    "id": "aqab-sahraye-qeydari",
+    "name": "عقاب صحرای قیداری",
+    "aliases": [
+      "عقاب صحرای قلعه‌داری؟"
+    ],
+    "records": [
+      {
+        "date": "۱۴۰۴/۰۵",
+        "venue": "آق‌قلا",
+        "class": "۶",
+        "distance_m": 1000,
+        "rank": 4,
+        "post_url": "https://t.me/s/sanie59?after=77316",
+        "video_status": "املای نام نیازمند تطبیق قطعی"
+      }
+    ]
+  },
+  {
+    "id": "ghiad-khan-yazdani",
+    "name": "غیاد خان یزدانی",
+    "aliases": [],
+    "records": [
+      {
+        "date": "۱۴۰۵/۰۸",
+        "venue": "آق‌قلا",
+        "distance_m": 1000,
+        "rank": 2,
+        "jockey": "میکائیل قلی‌زاده",
+        "post_url": "https://t.me/s/sanie59?before=97576",
+        "video_status": "پست آرشیو پیدا شده"
+      }
+    ]
+  },
+  {
+    "id": "aydin-ay-jalal",
+    "name": "آیدین آی جلال",
+    "aliases": [],
+    "records": [],
+    "video_status": "در انتظار رکوردهای منبع‌دار"
+  },
+  {
+    "id": "general-kolcher",
+    "name": "ژنرال کلچر",
+    "aliases": [],
+    "records": [],
+    "video_status": "در انتظار رکوردهای منبع‌دار"
+  }
+]
