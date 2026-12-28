@@ -20,7 +20,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python -m pip install --upgrade yt-dlp
+          python -m pip install --upgrade yt-dlp pillow
       - name: Download video (multiple compatible methods)
         env:
           VIDEO_URL: ${{ inputs.video_url }}
