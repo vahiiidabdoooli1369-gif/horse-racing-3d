@@ -67,26 +67,31 @@ const treeCount=140,treeGeo=new THREE.ConeGeometry(2.6,5.2,7),trunkGeo=new THREE
 for(let z=-900;z<20;z+=32){const arch=new THREE.Group();const a=new THREE.Mesh(new THREE.BoxGeometry(.35,5,.35),gold);a.position.set(-8.8,2.5,z);arch.add(a);const b=a.clone();b.position.x=8.8;arch.add(b);const top=new THREE.Mesh(new THREE.BoxGeometry(18, .35,.35),gold);top.position.y=5;arch.add(top);scene.add(arch)}
 function makeRider(){
  const g=new THREE.Group();
- const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.29,.62,4,8),new THREE.MeshStandardMaterial({color:0x233d61,roughness:.65}));torso.position.set(0,1.9,0);torso.rotation.x=-.22;g.add(torso);
+ const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.25,.55,6,10),new THREE.MeshStandardMaterial({color:0x183553,roughness:.72}));torso.position.set(0,1.9,0);torso.rotation.x=-.42;g.add(torso);
  const head=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),mat(0xc58b65));head.position.set(0,2.42,-.02);g.add(head);
- const helmet=new THREE.Mesh(new THREE.SphereGeometry(.25,12,8,0,Math.PI*2,0,Math.PI/2),mat(0x171f2a,.4));helmet.position.set(0,2.49,-.02);g.add(helmet);
- const arms=[],legs=[];for(let s of [-1,1]){const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.09,.48,4,8),mat(0x1b2e49));arm.position.set(s*.34,1.92,-.22);arm.rotation.z=s*.48;arm.rotation.x=-.5;g.add(arm);arms.push(arm);const forearm=new THREE.Mesh(new THREE.CapsuleGeometry(.07,.32,4,8),mat(0x1b2e49));forearm.position.set(s*.46,1.76,-.48);forearm.rotation.x=-.9;g.add(forearm);arms.push(forearm);const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.48,4,8),dark);leg.position.set(s*.25,1.05,.05);leg.rotation.z=s*.2;g.add(leg);legs.push(leg)}const vest=new THREE.Mesh(new THREE.BoxGeometry(.48,.52,.16),mat(0xe9e9e2));vest.position.set(0,1.92,-.03);g.add(vest);const scarf=new THREE.Mesh(new THREE.BoxGeometry(.15,.16,.2),mat(0xc7352b));scarf.position.set(0,2.23,-.02);g.add(scarf);g.userData.motion={arms,legs,torso};
+ const helmet=new THREE.Mesh(new THREE.SphereGeometry(.24,16,10,0,Math.PI*2,0,Math.PI/2),mat(0x171f2a,.4));helmet.position.set(0,2.49,-.02);g.add(helmet);const visor=new THREE.Mesh(new THREE.BoxGeometry(.34,.045,.22),mat(0x101820,.35));visor.position.set(0,2.47,-.12);g.add(visor);
+ const arms=[],legs=[];for(let s of [-1,1]){const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.09,.48,4,8),mat(0x1b2e49));arm.position.set(s*.34,1.92,-.22);arm.rotation.z=s*.48;arm.rotation.x=-.5;g.add(arm);arms.push(arm);const forearm=new THREE.Mesh(new THREE.CapsuleGeometry(.07,.32,4,8),mat(0x1b2e49));forearm.position.set(s*.46,1.76,-.48);forearm.rotation.x=-.9;g.add(forearm);arms.push(forearm);const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.48,4,8),dark);leg.position.set(s*.25,1.05,.05);leg.rotation.z=s*.2;g.add(leg);legs.push(leg)}const vest=new THREE.Mesh(new THREE.BoxGeometry(.40,.44,.17),mat(0xf0eee5));vest.position.set(0,1.91,-.03);vest.rotation.x=-.4;g.add(vest);const scarf=new THREE.Mesh(new THREE.BoxGeometry(.15,.16,.2),mat(0xc7352b));scarf.position.set(0,2.23,-.02);g.add(scarf);g.userData.motion={arms,legs,torso};
  return g;
 }
 let player=null,playerMixer=null,playerAction=null,horseReady=false;const dustCount=150,dustArray=new Float32Array(dustCount*3);for(let i=0;i<dustCount;i++){dustArray[i*3]=(Math.random()-.5)*8;dustArray[i*3+1]=Math.random()*1.3;dustArray[i*3+2]=Math.random()*18+2}const dustGeo=new THREE.BufferGeometry();dustGeo.setAttribute('position',new THREE.BufferAttribute(dustArray,3));const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xe9c99b,size:.13,transparent:true,opacity:.45,depthWrite:false}));scene.add(dust);
 const loader=new GLTFLoader();
 function loadHorse(url){return new Promise((resolve,reject)=>loader.load(url,g=>resolve(g),undefined,reject))}
-const HORSE_URL='https://cdn.jsdelivr.net/gh/mrdoob/three.js@dev/examples/models/gltf/Horse.glb';
+const HORSE_URL='https://vinish-models.pages.dev/horses/race-horse.glb';
 async function buildHorse(x,z,scale=1){
  const group=new THREE.Group();group.position.set(x,0,z);group.scale.setScalar(scale);scene.add(group);
  try{
   const gltf=await loadHorse(HORSE_URL);const model=gltf.scene;model.rotation.y=Math.PI;
-  model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model);const size=bounds.getSize(new THREE.Vector3());const center=bounds.getCenter(new THREE.Vector3());
-  const factor=1.55/Math.max(size.y,.001);model.scale.setScalar(factor);model.position.set(-center.x*factor,-bounds.min.y*factor,-center.z*factor);model.updateMatrixWorld(true);
-  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material.roughness=.82;o.material.metalness=0}}});group.add(model);
-  const saddle=new THREE.Mesh(new THREE.BoxGeometry(.62,.10,.82),mat(0x39251b));saddle.position.set(0,1.00,0);saddle.castShadow=true;group.add(saddle);
-  let mixer=null;if(gltf.animations?.length){mixer=new THREE.AnimationMixer(model);const clip=gltf.animations.find(a=>/gallop|run/i.test(a.name))||gltf.animations[0];mixer.clipAction(clip).play()}
-  return {group,mixer,model};
+  model.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(model);
+  // Race Horse GLB is authored in metres, Y-up, feet on the ground, with racing tack included.
+  model.position.y-=bounds.min.y;model.updateMatrixWorld(true);
+  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material.roughness=.78;o.material.metalness=0}}});group.add(model);
+  const mixer=new THREE.AnimationMixer(model);
+  const clipByName=n=>gltf.animations.find(a=>a.name.toLowerCase()===n.toLowerCase());
+  const gallop=clipByName('Gallop')||gltf.animations.find(a=>/gallop/i.test(a.name))||gltf.animations[0];
+  const idle=clipByName('Idle');
+  const action=gallop?mixer.clipAction(gallop):null;
+  if(action){action.enabled=true;action.setLoop(THREE.LoopRepeat,Infinity);action.play();action.paused=true}
+  return {group,mixer,model,action,idleAction:idle?mixer.clipAction(idle):null};
  }catch(e){
   const body=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.72,5,10),mat(0x754126));body.rotation.z=Math.PI/2;body.position.y=.92;group.add(body);
   const neck=new THREE.Mesh(new THREE.CapsuleGeometry(.18,.48,5,8),mat(0x754126));neck.position.set(0,1.20,-.55);neck.rotation.x=-.48;group.add(neck);
@@ -99,12 +104,12 @@ const racers=[];let playerX=0,steer=0,started=false,finished=false,elapsed=0,dis
 const lanePositions=()=>innerHeight>innerWidth?[-2.4,-1.2,0,1.2,2.4]:[-5.8,-2.9,0,2.9,5.8];
 async function setupRace(){
  if(loading)return;loading=true;showToast('در حال آماده‌سازی اسب‌ها...');
- const p=await buildHorse(0,4,1);player=p.group;playerMixer=p.mixer;const rider=makeRider();rider.scale.setScalar(.48);rider.position.set(0,.66,.02);player.add(rider);player.position.y=0;
- for(let i=0;i<4;i++){const lanes=lanePositions();const lane=lanes[i+1];const r=await buildHorse(lane,-17-i*13,.82);racers.push({...r,lane,offset:-17-i*13,phase:i*1.7,speed:14+Math.random()*4});const rr=makeRider();rr.scale.setScalar(.39);rr.position.set(0,.66,.02);r.group.add(rr)}
+ const p=await buildHorse(0,4,1);player=p.group;playerMixer=p.mixer;playerAction=p.action;const rider=makeRider();rider.scale.setScalar(.48);rider.position.set(0,.58,.02);player.add(rider);player.position.y=0;
+ for(let i=0;i<4;i++){const lanes=lanePositions();const lane=lanes[i+1];const r=await buildHorse(lane,-17-i*13,.82);racers.push({...r,lane,offset:-17-i*13,phase:i*1.7,speed:14+Math.random()*4});const rr=makeRider();rr.scale.setScalar(.48);rr.position.set(0,.58,.02);r.group.add(rr);if(r.action)r.action.paused=true}
  horseReady=true;loading=false;showToast('آماده حرکت!');
 }
 function showToast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),1700)}
-function startGame(){if(!horseReady){showToast('کمی صبر کن؛ اسب‌ها در حال بارگذاری‌اند');return}document.getElementById('startPanel').style.display='none';document.getElementById('raceTitle').style.display='none';started=true;finished=false;elapsed=0;distance=0;playerX=0;player.position.set(0,0,4);racers.forEach((r,i)=>{r.offset=-18-i*13;r.group.position.set(r.lane,0,r.offset)});showToast('مسابقه شروع شد!')}
+function startGame(){if(!horseReady){showToast('کمی صبر کن؛ اسب‌ها در حال بارگذاری‌اند');return}document.getElementById('startPanel').style.display='none';document.getElementById('raceTitle').style.display='none';started=true;finished=false;elapsed=0;distance=0;playerX=0;player.position.set(0,0,4);racers.forEach((r,i)=>{r.offset=-18-i*13;r.group.position.set(r.lane,0,r.offset);if(r.action){r.action.reset();r.action.paused=false;r.action.timeScale=1}});if(playerAction){playerAction.reset();playerAction.paused=false;playerAction.timeScale=1}showToast('مسابقه شروع شد!')}
 function endGame(){finished=true;started=false;document.getElementById('endPanel').style.display='grid';const ahead=racers.filter(r=>r.offset>4).length;document.getElementById('resultTitle').textContent=ahead===0?'قهرمان شدی!':'مسابقه تمام شد';document.getElementById('resultText').textContent='مسافت: '+Math.round(distance)+' متر | زمان: '+formatTime(elapsed)+' | جایگاه تقریبی: '+(ahead+1)+' از ۵';}
 function formatTime(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0')}
 function setSteer(v){steer=v}
@@ -116,7 +121,7 @@ setupRace();
 function update(dt){
  if(!started||!player)return;elapsed+=dt;const speed=baseSpeed+(boosting?9:0);distance+=speed*dt;playerX=THREE.MathUtils.clamp(playerX+steer*dt*7,-7,7);player.position.x=THREE.MathUtils.damp(player.position.x,playerX,8,dt);player.rotation.z=THREE.MathUtils.damp(player.rotation.z,-steer*.12,5,dt);
  player.position.z-=speed*dt;racers.forEach(r=>{r.offset+=((speed-r.speed)*.5)*dt;r.group.position.z=player.position.z+r.offset;r.group.position.x=r.lane+Math.sin(elapsed*.7+r.phase)*.55;if(r.offset>16)r.offset=-90-Math.random()*35});
- if(playerMixer)playerMixer.update(dt);racers.forEach(r=>r.mixer?.update(dt));const motion=player.children.find(o=>o.userData.motion)?.userData.motion;if(motion){motion.torso.position.y=1.9+Math.sin(elapsed*13)*.045;motion.arms.forEach((a,i)=>a.rotation.x=-.5+Math.sin(elapsed*13+i*.5)*.09);motion.legs.forEach((l,i)=>l.rotation.x=Math.sin(elapsed*13+i*Math.PI)*.13)}const dp=dust.geometry.attributes.position;for(let i=0;i<dustCount;i++){dp.array[i*3+2]+=dt*(speed*.6);if(dp.array[i*3+2]>22){dp.array[i*3+2]=1;dp.array[i*3]=(Math.random()-.5)*7;dp.array[i*3+1]=Math.random()*1.2}}dp.needsUpdate=true;dust.position.set(player.position.x,0,player.position.z);
+ if(playerMixer){if(playerAction)playerAction.timeScale=THREE.MathUtils.clamp(speed/17,.75,1.7);playerMixer.update(dt)}racers.forEach(r=>{if(r.action)r.action.timeScale=THREE.MathUtils.clamp(speed/Math.max(1,r.speed),.8,1.5);r.mixer?.update(dt)});const motion=player.children.find(o=>o.userData.motion)?.userData.motion;if(motion){const phase=elapsed*13;motion.torso.position.y=1.9+Math.sin(phase*2)*.035;motion.torso.rotation.x=-.38+Math.sin(phase*2)*.035;motion.arms.forEach((a,i)=>a.rotation.x=-.9+Math.sin(phase*2+i*.35)*.07);motion.legs.forEach((l,i)=>l.rotation.x=.45+Math.sin(phase*2+i*Math.PI)*.12)}const dp=dust.geometry.attributes.position;for(let i=0;i<dustCount;i++){dp.array[i*3+2]+=dt*(speed*.6);if(dp.array[i*3+2]>22){dp.array[i*3+2]=1;dp.array[i*3]=(Math.random()-.5)*7;dp.array[i*3+1]=Math.random()*1.2}}dp.needsUpdate=true;dust.position.set(player.position.x,0,player.position.z);
  document.getElementById('distance').textContent=Math.floor(distance).toLocaleString('fa-IR');document.getElementById('speed').textContent=Math.round(speed*3.6).toLocaleString('fa-IR');document.getElementById('timer').textContent=formatTime(elapsed);const ahead=racers.filter(r=>r.offset>4).length;document.getElementById('place').textContent=(ahead+1).toLocaleString('fa-IR')+' / ۵';document.getElementById('bar').style.width=Math.min(100,distance/8)+'%';
  if(distance>=800)endGame();
 }
