@@ -185,8 +185,8 @@ jobs:
                       locale="fa-IR"
                   )
                   page = await context.new_page()
-                  page.on("response", lambda r: found.append(r.url) if re.search(r"\\.(m3u8|mp4|mpd|m4v|webm)(?:$|[?#])", r.url, re.I) else None)
-                  page.on("request", lambda r: found.append(r.url) if re.search(r"\\.(m3u8|mp4|mpd|m4v|webm)(?:$|[?#])", r.url, re.I) else None)
+                  page.on("response", lambda r: found.append(r.url) if re.search(r"\.(m3u8|mp4|mpd|m4v|webm)(?:$|[?#])", r.url, re.I) else None)
+                  page.on("request", lambda r: found.append(r.url) if re.search(r"\.(m3u8|mp4|mpd|m4v|webm)(?:$|[?#])", r.url, re.I) else None)
                   page.on("console", lambda m: print("BROWSER:", m.type, m.text[:300]) if m.type == "error" else None)
                   try:
                       response = await page.goto(target, wait_until="domcontentloaded", timeout=90000)
