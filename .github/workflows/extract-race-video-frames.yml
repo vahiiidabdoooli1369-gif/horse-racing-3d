@@ -15,7 +15,7 @@ on:
 jobs:
   extract:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 6
     steps:
       - name: Install tools
         run: |
@@ -37,7 +37,7 @@ jobs:
           url = os.environ["VIDEO_URL"]
           headers = {"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"}
           try:
-              r = requests.get(url, headers=headers, timeout=45, allow_redirects=True)
+              r = requests.get(url, headers=headers, timeout=12, allow_redirects=True)
               Path("diagnostics/source-page.html").write_text(r.text, encoding="utf-8", errors="ignore")
               Path("diagnostics/source-response.txt").write_text(
                   f"requested_url={url}\\nfinal_url={r.url}\\nstatus={r.status_code}\\ncontent_type={r.headers.get('content-type')}\\nbytes={len(r.content)}\\n",
@@ -97,13 +97,13 @@ jobs:
                   cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-headers",
                          "Referer: " + (referer or "https://t.me/") + "\\r\\n",
                          "-i", url, "-c", "copy", out]
-                  subprocess.run(cmd, check=True)
+                  subprocess.run(cmd, check=True, timeout=90)
                   if Path(out).stat().st_size < 100_000:
                       raise RuntimeError("HLS download is unexpectedly small")
                   validate_race_video(out)
                   print(f"Downloaded verified race HLS stream to {out}")
                   return out
-              with session.get(url, headers=h, stream=True, timeout=(25, 180)) as r:
+              with session.get(url, headers=h, stream=True, timeout=(10, 45)) as r:
                   r.raise_for_status()
                   ctype = r.headers.get("content-type", "").lower()
                   if "text/html" in ctype:
@@ -147,7 +147,7 @@ jobs:
                   found = []
                   for page_url in candidates:
                       try:
-                          response = session.get(page_url, timeout=45)
+                          response = session.get(page_url, timeout=12)
                           print(f"Telegram page {response.status_code}: {response.url}")
                           Path("diagnostics").mkdir(exist_ok=True)
                           Path("diagnostics/telegram-embed.html").write_text(response.text, encoding="utf-8", errors="ignore")
@@ -222,9 +222,9 @@ jobs:
                   page.on("request", lambda r: found.append(r.url) if re.search(r"\\.(m3u8|mp4|mpd|m4v|webm|m4s|ts)(?:$|[?#])", r.url, re.I) else None)
                   page.on("console", lambda m: print("BROWSER:", m.type, m.text[:300]) if m.type == "error" else None)
                   try:
-                      response = await page.goto(target, wait_until="domcontentloaded", timeout=35000)
+                      response = await page.goto(target, wait_until="domcontentloaded", timeout=18000)
                       print("Chromium navigation:", response.status if response else "no response", page.url)
-                      await page.wait_for_timeout(5000)
+                      await page.wait_for_timeout(1500)
                       # A normal click is attempted only on visible play controls; no login or restriction bypass.
                       for selector in ['video', 'button[aria-label*="پخش"]', 'button[aria-label*="Play"]', '.vjs-big-play-button']:
                           try:
@@ -235,7 +235,7 @@ jobs:
                                   break
                           except Exception:
                               pass
-                      await page.wait_for_timeout(4000)
+                      await page.wait_for_timeout(1500)
                       data = await page.evaluate('''() => ({
                         title: document.title,
                         videos: [...document.querySelectorAll('video')].map(v => ({src:v.src,currentSrc:v.currentSrc,readyState:v.readyState,duration:v.duration})),
@@ -263,7 +263,7 @@ jobs:
               Path("diagnostics").mkdir(exist_ok=True)
               browser_script = textwrap.dedent(browser_script)
               Path("diagnostics/aparat_browser_probe.py").write_text(browser_script, encoding="utf-8")
-              probe = subprocess.run([sys.executable, "-c", browser_script], env=os.environ.copy())
+              probe = subprocess.run([sys.executable, "-c", browser_script], env=os.environ.copy(), timeout=35)
               if probe.returncode:
                   print("Browser probe did not complete; continuing with yt-dlp.")
               # Read candidate URLs emitted by the probe from a compact JSON file.
@@ -319,14 +319,18 @@ jobs:
                   cmd = [
                       sys.executable, "-m", "yt_dlp", "--verbose", "--write-pages",
                       "--no-playlist", "--force-ipv4", "--retries", "1",
-                      "--extractor-retries", "1", "--socket-timeout", "15",
+                      "--extractor-retries", "0", "--socket-timeout", "8", "--fragment-retries", "1",
                       "--user-agent", headers["User-Agent"],
                       "-f", "bv*+ba/b", "--merge-output-format", "mp4",
                       "-o", "work/race.%(ext)s", candidate
                   ]
                   print(f"Trying yt-dlp {channel} for {candidate}")
-                  result = subprocess.run(cmd)
-                  last_code = result.returncode
+                  try:
+                      result = subprocess.run(cmd, timeout=55)
+                      last_code = result.returncode
+                  except subprocess.TimeoutExpired:
+                      print("yt-dlp timed out after 55 seconds; stopping instead of waiting indefinitely.")
+                      last_code = 124
                   if last_code == 0 and list(Path("work").glob("race.*")):
                       sys.exit(0)
                   if "aparat.com" not in host:
