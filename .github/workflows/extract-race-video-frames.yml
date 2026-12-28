@@ -263,7 +263,11 @@ jobs:
               Path("diagnostics").mkdir(exist_ok=True)
               browser_script = textwrap.dedent(browser_script)
               Path("diagnostics/aparat_browser_probe.py").write_text(browser_script, encoding="utf-8")
-              probe = subprocess.run([sys.executable, "-c", browser_script], env=os.environ.copy(), timeout=35)
+              try:
+                  probe = subprocess.run([sys.executable, "-c", browser_script], env=os.environ.copy(), timeout=35)
+              except subprocess.TimeoutExpired:
+                  print("Browser inspection timed out after 35 seconds; continuing to the bounded extractor fallback.")
+                  probe = subprocess.CompletedProcess([], 124)
               if probe.returncode:
                   print("Browser probe did not complete; continuing with yt-dlp.")
               # Read candidate URLs emitted by the probe from a compact JSON file.
