@@ -68,6 +68,23 @@ jobs:
           session = requests.Session()
           session.headers.update(headers)
 
+          def validate_race_video(path):
+              # Reject short pre-roll/advertising clips; race recordings are expected to exceed one minute.
+              probe = subprocess.run(
+                  ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                   "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+                  capture_output=True, text=True
+              )
+              try:
+                  duration = float(probe.stdout.strip())
+              except Exception:
+                  raise RuntimeError("Could not verify media duration; refusing an unverified clip")
+              print(f"Media duration: {duration:.1f} seconds")
+              if duration < 60:
+                  Path(path).unlink(missing_ok=True)
+                  raise RuntimeError(f"Rejected short clip ({duration:.1f}s): likely advertisement, not the race")
+              return duration
+
           def save_media(url, referer=None):
               h = dict(headers)
               if referer:
@@ -81,7 +98,8 @@ jobs:
                   subprocess.run(cmd, check=True)
                   if Path(out).stat().st_size < 100_000:
                       raise RuntimeError("HLS download is unexpectedly small")
-                  print(f"Downloaded HLS stream to {out}")
+                  validate_race_video(out)
+                  print(f"Downloaded verified race HLS stream to {out}")
                   return out
               with session.get(url, headers=h, stream=True, timeout=(25, 180)) as r:
                   r.raise_for_status()
@@ -102,7 +120,8 @@ jobs:
                   if out.stat().st_size < 100_000:
                       out.unlink(missing_ok=True)
                       raise RuntimeError("Downloaded response is unexpectedly small")
-                  print(f"Downloaded {out} ({out.stat().st_size} bytes)")
+                  validate_race_video(out)
+                  print(f"Downloaded verified race video {out} ({out.stat().st_size} bytes)")
                   return str(out)
 
           # Direct media links are handled without site extractors.
@@ -185,8 +204,20 @@ jobs:
                       locale="fa-IR"
                   )
                   page = await context.new_page()
-                  page.on("response", lambda r: found.append(r.url) if re.search(r"\.(m3u8|mp4|mpd|m4v|webm)(?:$|[?#])", r.url, re.I) else None)
-                  page.on("request", lambda r: found.append(r.url) if re.search(r"\.(m3u8|mp4|mpd|m4v|webm)(?:$|[?#])", r.url, re.I) else None)
+                  def capture_media_response(response):
+                      url = response.url
+                      if re.search(r"\\.(m3u8|mp4|mpd|m4v|webm|m4s|ts)(?:$|[?#])", url, re.I):
+                          found.append(url)
+                      asyncio.create_task(capture_media_type(response))
+                  async def capture_media_type(response):
+                      try:
+                          content_type = (await response.all_headers()).get("content-type", "").lower()
+                          if content_type.startswith(("video/", "application/vnd.apple.mpegurl", "application/x-mpegurl")):
+                              found.append(response.url)
+                      except Exception:
+                          pass
+                  page.on("response", capture_media_response)
+                  page.on("request", lambda r: found.append(r.url) if re.search(r"\\.(m3u8|mp4|mpd|m4v|webm|m4s|ts)(?:$|[?#])", r.url, re.I) else None)
                   page.on("console", lambda m: print("BROWSER:", m.type, m.text[:300]) if m.type == "error" else None)
                   try:
                       response = await page.goto(target, wait_until="domcontentloaded", timeout=90000)
@@ -239,10 +270,16 @@ jobs:
               if browser_json.exists():
                   try:
                       data = __import__("json").loads(browser_json.read_text(encoding="utf-8"))
-                      candidates.extend(data.get("resources", []))
+                      # Prefer network media candidates. A short video element is usually a pre-roll ad.
                       candidates.extend(data.get("network_candidates", []))
+                      candidates.extend(data.get("resources", []))
                       for v in data.get("videos", []):
-                          candidates.extend([v.get("currentSrc",""),v.get("src","")])
+                          duration = v.get("duration")
+                          media_url = v.get("currentSrc") or v.get("src") or ""
+                          if media_url.startswith("http") and isinstance(duration, (int, float)) and duration >= 60:
+                              candidates.insert(0, media_url)
+                          elif isinstance(duration, (int, float)) and duration < 60:
+                              print(f"Ignoring short video element ({duration:.1f}s), likely an advertisement.")
                   except Exception as e:
                       print("Could not parse browser diagnostics:", e)
               # Also collect any media URLs recorded by Playwright in the probe log file.
@@ -251,6 +288,10 @@ jobs:
               seen = set()
               for media_url in candidates:
                   if not isinstance(media_url,str) or not media_url.startswith("http") or media_url in seen:
+                      continue
+                  parsed_media = urlparse(media_url)
+                  if "ads." in parsed_media.netloc.lower() or "aparat-ads" in parsed_media.path.lower() or "/ads/" in parsed_media.path.lower():
+                      print("Skipping known advertising media URL:", media_url[:160])
                       continue
                   seen.add(media_url)
                   try:
