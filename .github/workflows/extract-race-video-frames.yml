@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       video_url:
-        description: Public video page, Telegram post, or direct MP4/WebM/M3U8 URL
+        description: Prefer Aparat video URL; also supports public Telegram posts and direct MP4/WebM/M3U8 URLs
         required: true
         type: string
       interval_seconds:
@@ -105,7 +105,7 @@ jobs:
                   return str(out)
 
           # Direct media links are handled without site extractors.
-          if re.search(r"\\.(mp4|webm|mov|m4v|m3u8)(?:$|\\?)", original, re.I):
+          if re.search(r"\.(mp4|webm|mov|m4v|m3u8)(?:$|\?)", original, re.I):
               save_media(original)
               sys.exit(0)
 
@@ -164,19 +164,37 @@ jobs:
               else:
                   print("Telegram channel/archive links are not individual video posts. Use a single post URL such as https://t.me/channel/12345.")
 
-          # Fall back to yt-dlp for supported public video platforms.
-          cmd = [
-              sys.executable, "-m", "yt_dlp", "--verbose", "--no-playlist",
-              "--force-ipv4", "--retries", "3", "--extractor-retries", "3",
-              "--user-agent", headers["User-Agent"],
-              "-f", "bv*+ba/b", "--merge-output-format", "mp4",
-              "-o", "work/race.%(ext)s", original
-          ]
-          print("Trying yt-dlp fallback: " + " ".join(cmd))
-          result = subprocess.run(cmd)
-          if result.returncode:
-              print("Download failed. For Telegram, this workflow can only fetch public media URLs exposed by the post's public embed; it does not sign in, use private APIs, or bypass access controls.")
-              sys.exit(result.returncode)
+          # Dedicated Aparat retry path: normalize host, save extractor pages,
+          # try stable yt-dlp, then nightly if the extractor is outdated.
+          urls_to_try = [original]
+          if "aparat.com" in host:
+              normalized = parsed._replace(netloc="www.aparat.com").geturl()
+              if normalized not in urls_to_try:
+                  urls_to_try.append(normalized)
+              print("Aparat detected; trying canonical www host and extractor diagnostics.")
+
+          last_code = 1
+          for candidate in urls_to_try:
+              for channel in ("stable", "nightly"):
+                  if channel == "nightly":
+                      subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", "--pre", "yt-dlp"], check=False)
+                  cmd = [
+                      sys.executable, "-m", "yt_dlp", "--verbose", "--write-pages",
+                      "--no-playlist", "--force-ipv4", "--retries", "3",
+                      "--extractor-retries", "3", "--user-agent", headers["User-Agent"],
+                      "-f", "bv*+ba/b", "--merge-output-format", "mp4",
+                      "-o", "work/race.%(ext)s", candidate
+                  ]
+                  print(f"Trying yt-dlp {channel} for {candidate}")
+                  result = subprocess.run(cmd)
+                  last_code = result.returncode
+                  if last_code == 0 and list(Path("work").glob("race.*")):
+                      sys.exit(0)
+                  if "aparat.com" not in host:
+                      break
+
+          print("Download failed. Aparat retries were attempted with stable and nightly yt-dlp and the canonical www host. If the public page returns generic HTML or exposes no public stream, the workflow cannot download it without a valid public media URL. No login, private API, or access-control bypass is used.")
+          sys.exit(last_code)
           PY
           test -n "$(find work -maxdepth 1 -type f -size +0c -print -quit)"
 
