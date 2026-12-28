@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       video_url:
-        description: Public Aparat video URL that you are allowed to download
+        description: Public video page URL or direct MP4/WebM URL
         required: true
         type: string
       interval_seconds:
@@ -21,21 +21,60 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           python -m pip install --upgrade yt-dlp
-      - name: Download video
+      - name: Download video (multiple compatible methods)
         env:
           VIDEO_URL: ${{ inputs.video_url }}
         run: |
+          set -Eeuo pipefail
           mkdir -p work
-          yt-dlp --no-playlist -f "bv*+ba/b" --merge-output-format mp4 -o "work/race.%(ext)s" "$VIDEO_URL"
-      - name: Extract frames
+          # A direct media URL bypasses site-specific extractors.
+          if [[ "$VIDEO_URL" =~ \.(mp4|webm|mov|m4v)(\?.*)?$ ]]; then
+            curl -fL --retry 3 --retry-delay 2 -A "Mozilla/5.0" "$VIDEO_URL" -o work/race.mp4
+          else
+            # First try the current stable extractor with browser-like headers.
+            if ! yt-dlp --no-playlist --force-ipv4 --retries 3 --extractor-retries 3 \
+              --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" \
+              -f "bv*+ba/b" --merge-output-format mp4 -o "work/race.%(ext)s" "$VIDEO_URL"; then
+              echo "Stable yt-dlp extractor failed; upgrading to nightly and retrying."
+              python -m pip install --upgrade --pre yt-dlp
+              yt-dlp --no-playlist --force-ipv4 --retries 3 --extractor-retries 3 \
+                --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" \
+                -f "bv*+ba/b" --merge-output-format mp4 -o "work/race.%(ext)s" "$VIDEO_URL"
+            fi
+          fi
+          test -n "$(find work -maxdepth 1 -type f -size +0c -print -quit)"
+      - name: Extract frames and contact sheets
         env:
           INTERVAL: ${{ inputs.interval_seconds }}
         run: |
-          FILE=$(find work -maxdepth 1 -type f | head -n 1)
-          test -n "$FILE"
-          mkdir -p frames
+          set -Eeuo pipefail
+          FILE=$(find work -maxdepth 1 -type f -size +0c | head -n 1)
+          [[ "$INTERVAL" =~ ^[1-9][0-9]*$ ]] || { echo "interval_seconds must be a positive integer"; exit 1; }
+          mkdir -p frames sheets
           ffmpeg -hide_banner -loglevel error -i "$FILE" -vf "fps=1/$INTERVAL,scale=1280:-1" -q:v 3 frames/frame-%05d.jpg
-          ffmpeg -hide_banner -i "$FILE" -vf "fps=1/$INTERVAL,scale=1280:-1,tile=4x4" -frames:v 1 contact-sheet.jpg
+          # Create one sheet per 16 extracted frames so the whole race is represented.
+          python - <<'PY'
+          from PIL import Image, ImageOps, ImageDraw
+          from pathlib import Path
+          files = sorted(Path("frames").glob("*.jpg"))
+          if not files:
+              raise SystemExit("No frames were extracted")
+          for start in range(0, len(files), 16):
+              batch = files[start:start+16]
+              thumbs = []
+              for p in batch:
+                  im = Image.open(p).convert("RGB")
+                  im.thumbnail((480, 270))
+                  canvas = Image.new("RGB", (500, 300), "white")
+                  canvas.paste(im, ((500-im.width)//2, 20))
+                  ImageDraw.Draw(canvas).text((8, 4), p.stem, fill="black")
+                  thumbs.append(canvas)
+              sheet = Image.new("RGB", (2000, 1200), "white")
+              for i, im in enumerate(thumbs):
+                  sheet.paste(im, ((i%4)*500, (i//4)*300))
+              sheet.save(f"sheets/contact-sheet-{start//16+1:03d}.jpg", quality=88)
+          print(f"Extracted {len(files)} frames and {len(list(Path('sheets').glob('*.jpg')))} sheets")
+          PY
       - name: Upload video and frame artifact
         uses: actions/upload-artifact@v4
         with:
@@ -43,5 +82,5 @@ jobs:
           path: |
             work/
             frames/
-            contact-sheet.jpg
+            sheets/
           retention-days: 7
