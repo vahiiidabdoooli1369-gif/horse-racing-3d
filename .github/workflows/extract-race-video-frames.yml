@@ -209,6 +209,7 @@ jobs:
                         resources: performance.getEntriesByType('resource').map(x=>x.name).filter(x=>/m3u8|mp4|mpd|video|stream|manifest/i.test(x)),
                         text: document.body.innerText.slice(0,5000)
                       })""")
+                      data["network_candidates"] = sorted(set(found))
                       Path("diagnostics").mkdir(exist_ok=True)
                       Path("diagnostics/aparat-browser.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
                       Path("diagnostics/aparat-browser.html").write_text(await page.content(),encoding="utf-8")
@@ -238,6 +239,7 @@ jobs:
                   try:
                       data = __import__("json").loads(browser_json.read_text(encoding="utf-8"))
                       candidates.extend(data.get("resources", []))
+                      candidates.extend(data.get("network_candidates", []))
                       for v in data.get("videos", []):
                           candidates.extend([v.get("currentSrc",""),v.get("src","")])
                   except Exception as e:
