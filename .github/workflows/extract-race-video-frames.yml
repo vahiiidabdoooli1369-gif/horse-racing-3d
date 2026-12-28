@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       video_url:
-        description: Public video page URL or direct MP4/WebM URL
+        description: Public video page, Telegram post, or direct MP4/WebM/M3U8 URL
         required: true
         type: string
       interval_seconds:
@@ -11,6 +11,7 @@ on:
         required: true
         default: "2"
         type: string
+
 jobs:
   extract:
     runs-on: ubuntu-latest
@@ -20,40 +21,155 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
-          python -m pip install --upgrade yt-dlp pillow
-      - name: Capture public page diagnostics
+          python -m pip install --upgrade yt-dlp requests beautifulsoup4 pillow
+
+      - name: Capture source diagnostics
         env:
           VIDEO_URL: ${{ inputs.video_url }}
         run: |
           mkdir -p diagnostics
-          curl -L --max-time 45 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" -D diagnostics/page-headers.txt "$VIDEO_URL" -o diagnostics/video-page.html || true
-          curl -L --max-time 45 -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" -D diagnostics/embed-headers.txt "https://www.aparat.com/video/video/embed/vt/frame/showvideo/yes/videohash/cjs5757" -o diagnostics/embed-page.html || true
-          echo "Downloaded diagnostic page sizes:"
-          wc -c diagnostics/* || true
-          echo "Possible player/media markers:"
-          grep -Eo '(__NEXT_DATA__|multiSRC|m3u8|mp4|videoTitle|embed_url|og:title)' diagnostics/*.html | sort | uniq -c || true
-      - name: Download video (multiple compatible methods)
+          python - <<'PY'
+          import os, requests
+          from pathlib import Path
+          url = os.environ["VIDEO_URL"]
+          headers = {"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"}
+          try:
+              r = requests.get(url, headers=headers, timeout=45, allow_redirects=True)
+              Path("diagnostics/source-page.html").write_text(r.text, encoding="utf-8", errors="ignore")
+              Path("diagnostics/source-response.txt").write_text(
+                  f"requested_url={url}\\nfinal_url={r.url}\\nstatus={r.status_code}\\ncontent_type={r.headers.get('content-type')}\\nbytes={len(r.content)}\\n",
+                  encoding="utf-8")
+              print(Path("diagnostics/source-response.txt").read_text())
+          except Exception as e:
+              Path("diagnostics/source-response.txt").write_text(repr(e), encoding="utf-8")
+              print(f"Page diagnostics failed: {e}")
+          PY
+
+      - name: Download video (direct URL, public Telegram post, or yt-dlp)
         env:
           VIDEO_URL: ${{ inputs.video_url }}
         run: |
           set -Eeuo pipefail
           mkdir -p work
-          # A direct media URL bypasses site-specific extractors.
-          if [[ "$VIDEO_URL" =~ \.(mp4|webm|mov|m4v)(\?.*)?$ ]]; then
-            curl -fL --retry 3 --retry-delay 2 -A "Mozilla/5.0" "$VIDEO_URL" -o work/race.mp4
-          else
-            # First try the current stable extractor with browser-like headers.
-            if ! yt-dlp --write-pages --verbose --no-playlist --force-ipv4 --retries 3 --extractor-retries 3 \
-              --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" \
-              -f "bv*+ba/b" --merge-output-format mp4 -o "work/race.%(ext)s" "$VIDEO_URL"; then
-              echo "Stable yt-dlp extractor failed; upgrading to nightly and retrying."
-              python -m pip install --upgrade --pre yt-dlp
-              yt-dlp --write-pages --verbose --no-playlist --force-ipv4 --retries 3 --extractor-retries 3 \
-                --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" \
-                -f "bv*+ba/b" --merge-output-format mp4 -o "work/race.%(ext)s" "$VIDEO_URL"
-            fi
-          fi
+          python - <<'PY'
+          import os, re, sys, html, subprocess
+          from urllib.parse import urlparse, urlunparse, parse_qs, urlencode
+          from pathlib import Path
+          import requests
+          from bs4 import BeautifulSoup
+
+          original = os.environ["VIDEO_URL"].strip()
+          headers = {
+              "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+              "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+              "Referer": "https://t.me/"
+          }
+          session = requests.Session()
+          session.headers.update(headers)
+
+          def save_media(url, referer=None):
+              h = dict(headers)
+              if referer:
+                  h["Referer"] = referer
+              print(f"Trying media URL: {url[:180]}")
+              with session.get(url, headers=h, stream=True, timeout=(25, 180)) as r:
+                  r.raise_for_status()
+                  ctype = r.headers.get("content-type", "").lower()
+                  if "text/html" in ctype:
+                      raise RuntimeError(f"Candidate returned HTML, not media ({ctype})")
+                  ext = ".mp4"
+                  path_ext = urlparse(url).path.lower()
+                  for candidate in (".mp4", ".webm", ".mov", ".m4v", ".m3u8"):
+                      if path_ext.endswith(candidate):
+                          ext = candidate
+                          break
+                  out = Path("work/race" + ext)
+                  with out.open("wb") as f:
+                      for chunk in r.iter_content(1024 * 1024):
+                          if chunk:
+                              f.write(chunk)
+                  if out.stat().st_size < 100_000:
+                      out.unlink(missing_ok=True)
+                      raise RuntimeError("Downloaded response is unexpectedly small")
+                  print(f"Downloaded {out} ({out.stat().st_size} bytes)")
+                  return str(out)
+
+          # Direct media links are handled without site extractors.
+          if re.search(r"\\.(mp4|webm|mov|m4v|m3u8)(?:$|\\?)", original, re.I):
+              save_media(original)
+              sys.exit(0)
+
+          parsed = urlparse(original)
+          host = parsed.netloc.lower()
+          if host.endswith("t.me") or host.endswith("telegram.me"):
+              # Resolve a single public post into Telegram's public embed page.
+              parts = [p for p in parsed.path.split("/") if p]
+              if parts and parts[0] == "s":
+                  parts = parts[1:]
+              if len(parts) >= 2 and parts[-1].isdigit():
+                  channel, post_id = parts[-2], parts[-1]
+                  candidates = [
+                      f"https://t.me/{channel}/{post_id}?embed=1&mode=tme",
+                      f"https://t.me/s/{channel}/{post_id}?embed=1"
+                  ]
+                  found = []
+                  for page_url in candidates:
+                      try:
+                          response = session.get(page_url, timeout=45)
+                          print(f"Telegram page {response.status_code}: {response.url}")
+                          Path("diagnostics").mkdir(exist_ok=True)
+                          Path("diagnostics/telegram-embed.html").write_text(response.text, encoding="utf-8", errors="ignore")
+                          soup = BeautifulSoup(response.text, "html.parser")
+                          for tag in soup.find_all(["video", "source"]):
+                              for attr in ("src", "data-src", "data-video-src"):
+                                  value = tag.get(attr)
+                                  if value:
+                                      found.append((html.unescape(value), response.url))
+                          for tag in soup.find_all("meta"):
+                              if tag.get("property") in ("og:video", "og:video:url", "og:video:secure_url"):
+                                  if tag.get("content"):
+                                      found.append((html.unescape(tag["content"]), response.url))
+                          text = html.unescape(response.text).replace("\\/", "/").replace("\\u0026", "&")
+                          patterns = [
+                              r'https?://[^"\\s<>]+?\\.(?:mp4|webm)(?:\\?[^"\\s<>]*)?',
+                              r'https?://[^"\\s<>]+?\\.m3u8(?:\\?[^"\\s<>]*)?'
+                          ]
+                          for pattern in patterns:
+                              found.extend((u.rstrip("),;"), response.url) for u in re.findall(pattern, text, re.I))
+                      except Exception as e:
+                          print(f"Telegram embed attempt failed: {e}")
+                  seen = set()
+                  for media_url, ref in found:
+                      if media_url.startswith("//"):
+                          media_url = "https:" + media_url
+                      if media_url.startswith("http") and media_url not in seen:
+                          seen.add(media_url)
+                          try:
+                              save_media(media_url, ref)
+                              sys.exit(0)
+                          except Exception as e:
+                              print(f"Candidate rejected: {e}")
+                  print("No public direct media URL was exposed by Telegram's embed page.")
+                  print("This usually means the post requires Telegram's app/session or its player does not expose a public file URL.")
+              else:
+                  print("Telegram channel/archive links are not individual video posts. Use a single post URL such as https://t.me/channel/12345.")
+
+          # Fall back to yt-dlp for supported public video platforms.
+          cmd = [
+              sys.executable, "-m", "yt_dlp", "--verbose", "--no-playlist",
+              "--force-ipv4", "--retries", "3", "--extractor-retries", "3",
+              "--user-agent", headers["User-Agent"],
+              "-f", "bv*+ba/b", "--merge-output-format", "mp4",
+              "-o", "work/race.%(ext)s", original
+          ]
+          print("Trying yt-dlp fallback: " + " ".join(cmd))
+          result = subprocess.run(cmd)
+          if result.returncode:
+              print("Download failed. For Telegram, this workflow can only fetch public media URLs exposed by the post's public embed; it does not sign in, use private APIs, or bypass access controls.")
+              sys.exit(result.returncode)
+          PY
           test -n "$(find work -maxdepth 1 -type f -size +0c -print -quit)"
+
       - name: Extract frames and contact sheets
         env:
           INTERVAL: ${{ inputs.interval_seconds }}
@@ -62,40 +178,40 @@ jobs:
           FILE=$(find work -maxdepth 1 -type f -size +0c | head -n 1)
           [[ "$INTERVAL" =~ ^[1-9][0-9]*$ ]] || { echo "interval_seconds must be a positive integer"; exit 1; }
           mkdir -p frames sheets
-          ffmpeg -hide_banner -loglevel error -i "$FILE" -vf "fps=1/$INTERVAL,scale=1280:-1" -q:v 3 frames/frame-%05d.jpg
-          # Create one sheet per 16 extracted frames so the whole race is represented.
+          if [[ "$FILE" == *.m3u8 ]]; then
+            ffmpeg -hide_banner -loglevel error -protocol_whitelist file,http,https,tcp,tls,crypto -i "$FILE" -vf "fps=1/$INTERVAL,scale=1280:-1" -q:v 3 frames/frame-%05d.jpg
+          else
+            ffmpeg -hide_banner -loglevel error -i "$FILE" -vf "fps=1/$INTERVAL,scale=1280:-1" -q:v 3 frames/frame-%05d.jpg
+          fi
           python - <<'PY'
-          from PIL import Image, ImageOps, ImageDraw
+          from PIL import Image, ImageDraw
           from pathlib import Path
           files = sorted(Path("frames").glob("*.jpg"))
           if not files:
               raise SystemExit("No frames were extracted")
           for start in range(0, len(files), 16):
               batch = files[start:start+16]
-              thumbs = []
-              for p in batch:
+              sheet = Image.new("RGB", (2000, 1200), "white")
+              for i, p in enumerate(batch):
                   im = Image.open(p).convert("RGB")
                   im.thumbnail((480, 270))
                   canvas = Image.new("RGB", (500, 300), "white")
                   canvas.paste(im, ((500-im.width)//2, 20))
                   ImageDraw.Draw(canvas).text((8, 4), p.stem, fill="black")
-                  thumbs.append(canvas)
-              sheet = Image.new("RGB", (2000, 1200), "white")
-              for i, im in enumerate(thumbs):
-                  sheet.paste(im, ((i%4)*500, (i//4)*300))
+                  sheet.paste(canvas, ((i%4)*500, (i//4)*300))
               sheet.save(f"sheets/contact-sheet-{start//16+1:03d}.jpg", quality=88)
           print(f"Extracted {len(files)} frames and {len(list(Path('sheets').glob('*.jpg')))} sheets")
           PY
-      - name: Upload diagnostic pages even when download fails
+
+      - name: Upload diagnostics even when download fails
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aparat-download-diagnostics
-          path: |
-            diagnostics/
-            work/
+          name: race-download-diagnostics
+          path: diagnostics/
           if-no-files-found: ignore
           retention-days: 7
+
       - name: Upload video and frame artifact
         if: success()
         uses: actions/upload-artifact@v4
