@@ -43,12 +43,12 @@ jobs:
             curl -fL --retry 3 --retry-delay 2 -A "Mozilla/5.0" "$VIDEO_URL" -o work/race.mp4
           else
             # First try the current stable extractor with browser-like headers.
-            if ! yt-dlp --no-playlist --force-ipv4 --retries 3 --extractor-retries 3 \
+            if ! yt-dlp --write-pages --verbose --no-playlist --force-ipv4 --retries 3 --extractor-retries 3 \
               --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" \
               -f "bv*+ba/b" --merge-output-format mp4 -o "work/race.%(ext)s" "$VIDEO_URL"; then
               echo "Stable yt-dlp extractor failed; upgrading to nightly and retrying."
               python -m pip install --upgrade --pre yt-dlp
-              yt-dlp --no-playlist --force-ipv4 --retries 3 --extractor-retries 3 \
+              yt-dlp --write-pages --verbose --no-playlist --force-ipv4 --retries 3 --extractor-retries 3 \
                 --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36" \
                 -f "bv*+ba/b" --merge-output-format mp4 -o "work/race.%(ext)s" "$VIDEO_URL"
             fi
