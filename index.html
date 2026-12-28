@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101c2a">
+<title>اسب‌تاز | مسابقه سه‌بعدی اسب‌سواری</title>
+<style>
+:root{color-scheme:dark;font-family:Tahoma,Arial,sans-serif}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101c2a;touch-action:none}canvas{display:block;width:100%;height:100%}#game{position:fixed;inset:0}#hud{position:absolute;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 8px #000b}.top{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.pill{background:#071421c9;border:1px solid #ffffff30;border-radius:14px;padding:9px 13px;backdrop-filter:blur(8px);font-size:13px}.pill b{font-size:19px;display:block;margin-top:3px}.brand{font-weight:900;color:#ffad42;letter-spacing:.3px}.center{position:absolute;left:50%;top:16%;transform:translateX(-50%);text-align:center;white-space:nowrap}.center .big{font-size:clamp(34px,7vw,72px);font-weight:900;color:#fff}.center .sub{font-size:14px;color:#e5edf5}.panel{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,#07142166,#071421aa);pointer-events:auto}.card{width:min(92vw,440px);padding:26px 22px;border:1px solid #ffffff30;border-radius:24px;background:#0b1c2beF;box-shadow:0 20px 70px #0009;text-align:center}.card h1{font-size:28px;margin:0 0 8px;color:#ffad42}.card p{color:#d6e0e9;line-height:1.9;font-size:14px;margin:8px 0 20px}.btn{border:0;border-radius:14px;background:linear-gradient(135deg,#ff9d2e,#f06b18);color:#171717;font-size:18px;font-weight:900;padding:14px 28px;min-width:170px;box-shadow:0 7px 22px #ed791c55}.hint{font-size:12px!important;color:#9eb0c1!important;margin-top:16px!important}.bottom{position:absolute;bottom:max(15px,env(safe-area-inset-bottom));left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 16px;pointer-events:none}.controls{display:flex;gap:10px;pointer-events:auto}.control{width:64px;height:64px;border-radius:50%;border:1px solid #ffffff55;background:#0b1b2bcc;color:#fff;font-size:25px;font-weight:bold;backdrop-filter:blur(6px);touch-action:none}.control.go{width:82px;height:82px;background:#ed8124e8;color:#161616;border:0;font-size:14px}.progress{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);width:min(38vw,260px);height:7px;border-radius:8px;background:#ffffff55;overflow:hidden}.progress span{display:block;height:100%;width:0;background:#ffad42}.toast{position:absolute;top:27%;left:50%;transform:translateX(-50%);background:#071421d9;padding:10px 18px;border-radius:12px;font-weight:bold;opacity:0;transition:opacity .2s}.toast.show{opacity:1}@media(orientation:portrait){.center{top:20%}.bottom{bottom:12px}.control{width:58px;height:58px}.control.go{width:74px;height:74px}.top .pill{font-size:11px;padding:7px 9px}} 
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="top">
+  <div class="pill"><span class="brand">اسب‌تاز</span><b id="place">آماده</b></div>
+  <div class="pill">مسافت <b><span id="distance">۰</span> متر</b></div>
+  <div class="pill">سرعت <b><span id="speed">۰</span> km/h</b></div>
+  <div class="pill">زمان <b id="timer">۰۰:۰۰</b></div>
+ </div>
+ <div class="center" id="raceTitle"><div class="big">اسب‌تاز</div><div class="sub">مسابقه سه‌بعدی اسب‌سواری</div></div>
+ <div class="toast" id="toast"></div>
+ <div class="bottom">
+  <div class="controls">
+   <button class="control" id="left" aria-label="چپ">◀</button>
+   <button class="control" id="right" aria-label="راست">▶</button>
+  </div>
+  <div class="controls">
+   <button class="control go" id="boost">شتاب<br>⚡</button>
+  </div>
+ </div>
+ <div class="progress"><span id="bar"></span></div>
+ <div class="panel" id="startPanel"><div class="card"><h1>مسابقه اسب‌تاز</h1><p>از پشت اسب وارد پیست شو، مسیر را انتخاب کن و از رقیب‌ها جلو بزن.<br>برای کنترل، از دکمه‌های چپ و راست و شتاب استفاده کن.</p><button class="btn" id="start">شروع مسابقه</button><p class="hint">برای تجربه بهتر، گوشی را افقی نگه دار.</p></div></div>
+ <div class="panel" id="endPanel" style="display:none"><div class="card"><h1 id="resultTitle">پایان مسابقه</h1><p id="resultText">مسابقه تمام شد.</p><button class="btn" id="again">مسابقه دوباره</button></div></div>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+const root=document.getElementById('game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ac7e8);scene.fog=new THREE.Fog(0x9ac7e8,65,260);
+const camera=new THREE.PerspectiveCamera(68,innerWidth/innerHeight,.1,600);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe4f4ff,0x56633c,2.0));
+const sun=new THREE.DirectionalLight(0xfff0d7,2.5);sun.position.set(-35,55,25);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
+const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const grass=mat(0x477b3c),trackMat=mat(0x9c6541),railMat=mat(0xe7e1d2),wood=mat(0x65432d),leaf=mat(0x2d6735),trunk=mat(0x67452b),gold=mat(0xd49b42),dark=mat(0x242b31);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,700),grass);ground.rotation.x=-Math.PI/2;ground.position.y=-.12;ground.receiveShadow=true;scene.add(ground);
+const track=new THREE.Mesh(new THREE.PlaneGeometry(18,520),trackMat);track.rotation.x=-Math.PI/2;track.position.set(0,-.07,-180);track.receiveShadow=true;scene.add(track);
+for(let x of [-9.2,9.2]){for(let y of [.65,1.25]){const rail=new THREE.Mesh(new THREE.BoxGeometry(.18,.16,520),railMat);rail.position.set(x,y,-180);rail.castShadow=true;scene.add(rail)}for(let z=-430;z<80;z+=5){const post=new THREE.Mesh(new THREE.BoxGeometry(.22,1.5,.22),wood);post.position.set(x,.65,z);post.castShadow=true;scene.add(post)}}
+for(let z=-430;z<50;z+=14){for(let side of [-1,1]){let x=side*(15+Math.random()*18),h=4+Math.random()*4;const g=new THREE.Group();const t=new THREE.Mesh(new THREE.CylinderGeometry(.22,.38,h*.55,7),trunk);t.position.y=h*.28;g.add(t);const crown=new THREE.Mesh(new THREE.ConeGeometry(2.4+Math.random()*1.5,h*.65,7),leaf);crown.position.y=h*.78;g.add(crown);g.position.set(x,0,z);g.scale.setScalar(.8+Math.random()*.5);g.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(g)}}
+for(let z=-420;z<20;z+=32){const arch=new THREE.Group();const a=new THREE.Mesh(new THREE.BoxGeometry(.35,5,.35),gold);a.position.set(-8.8,2.5,z);arch.add(a);const b=a.clone();b.position.x=8.8;arch.add(b);const top=new THREE.Mesh(new THREE.BoxGeometry(18, .35,.35),gold);top.position.y=5;arch.add(top);scene.add(arch)}
+function makeRider(){
+ const g=new THREE.Group();
+ const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.29,.62,4,8),new THREE.MeshStandardMaterial({color:0x233d61,roughness:.65}));torso.position.set(0,1.9,0);torso.rotation.x=-.22;g.add(torso);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.22,12,10),mat(0xc58b65));head.position.set(0,2.42,-.02);g.add(head);
+ const helmet=new THREE.Mesh(new THREE.SphereGeometry(.25,12,8,0,Math.PI*2,0,Math.PI/2),mat(0x171f2a,.4));helmet.position.set(0,2.49,-.02);g.add(helmet);
+ for(let s of [-1,1]){const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.09,.48,3,6),mat(0x1b2e49));arm.position.set(s*.34,1.92,-.22);arm.rotation.z=s*.48;arm.rotation.x=-.5;g.add(arm);const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.48,3,6),dark);leg.position.set(s*.25,1.05,.05);leg.rotation.z=s*.2;g.add(leg)}
+ return g;
+}
+let player=null,playerMixer=null,playerAction=null,horseReady=false;
+const loader=new GLTFLoader();
+function loadHorse(url){return new Promise((resolve,reject)=>loader.load(url,g=>resolve(g),undefined,reject))}
+const HORSE_URL='https://cdn.jsdelivr.net/gh/mrdoob/three.js@dev/examples/models/gltf/Horse.glb';
+async function buildHorse(x,z,scale=1){
+ const group=new THREE.Group();group.position.set(x,0,z);group.scale.setScalar(scale);scene.add(group);
+ try{const gltf=await loadHorse(HORSE_URL);const model=gltf.scene;model.scale.set(1.05,1.05,1.05);model.rotation.y=Math.PI;model.position.y=.12;model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});group.add(model);let mixer=null;if(gltf.animations?.length){mixer=new THREE.AnimationMixer(model);const clip=gltf.animations.find(a=>/gallop|run/i.test(a.name))||gltf.animations[0];mixer.clipAction(clip).play()}return {group,mixer,model}}catch(e){const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.95,5,10),mat(0x8c4c2b));body.rotation.z=Math.PI/2;body.position.y=1.15;group.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),mat(0x6a3824));head.position.set(0,1.65,-.75);group.add(head);return {group,mixer:null,model:group}}
+}
+const racers=[];let playerX=0,steer=0,started=false,finished=false,elapsed=0,distance=0,baseSpeed=17,boosting=false,last=performance.now(),loading=false;
+const lanes=[-5.8,-2.9,0,2.9,5.8];
+async function setupRace(){
+ if(loading)return;loading=true;showToast('در حال آماده‌سازی اسب‌ها...');
+ const p=await buildHorse(0,4,1.05);player=p.group;playerMixer=p.mixer;const rider=makeRider();rider.position.set(0,.15,.15);player.add(rider);player.position.y=0;
+ for(let i=0;i<4;i++){const lane=lanes[i%lanes.length];const r=await buildHorse(lane,-17-i*13,.82);racers.push({...r,lane,offset:-17-i*13,phase:i*1.7,speed:14+Math.random()*4});const rr=makeRider();rr.scale.setScalar(.82);rr.position.set(0,.12,.15);r.group.add(rr)}
+ horseReady=true;loading=false;showToast('آماده حرکت!');
+}
+function showToast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),1700)}
+function startGame(){if(!horseReady){showToast('کمی صبر کن؛ اسب‌ها در حال بارگذاری‌اند');return}document.getElementById('startPanel').style.display='none';document.getElementById('raceTitle').style.display='none';started=true;finished=false;elapsed=0;distance=0;playerX=0;player.position.set(0,0,4);racers.forEach((r,i)=>{r.offset=-18-i*13;r.group.position.set(r.lane,0,r.offset)});showToast('مسابقه شروع شد!')}
+function endGame(){finished=true;started=false;document.getElementById('endPanel').style.display='grid';const ahead=racers.filter(r=>r.offset>4).length;document.getElementById('resultTitle').textContent=ahead===0?'قهرمان شدی!':'مسابقه تمام شد';document.getElementById('resultText').textContent='مسافت: '+Math.round(distance)+' متر | زمان: '+formatTime(elapsed)+' | جایگاه تقریبی: '+(ahead+1)+' از ۵';}
+function formatTime(s){return String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0')}
+function setSteer(v){steer=v}
+const bindHold=(id,v)=>{const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();setSteer(v)});['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,()=>{if(steer===v)setSteer(0)}))};
+bindHold('left',-1);bindHold('right',1);
+const boostBtn=document.getElementById('boost');boostBtn.addEventListener('pointerdown',e=>{e.preventDefault();boosting=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>boostBtn.addEventListener(ev,()=>boosting=false));
+document.getElementById('start').onclick=startGame;document.getElementById('again').onclick=()=>{document.getElementById('endPanel').style.display='none';startGame()};
+setupRace();
+function update(dt){
+ if(!started||!player)return;elapsed+=dt;const speed=baseSpeed+(boosting?9:0);distance+=speed*dt;playerX=THREE.MathUtils.clamp(playerX+steer*dt*7,-7,7);player.position.x=THREE.MathUtils.damp(player.position.x,playerX,8,dt);player.rotation.z=THREE.MathUtils.damp(player.rotation.z,-steer*.12,5,dt);
+ racers.forEach(r=>{r.offset+=((speed-r.speed)*.5)*dt;r.group.position.z=r.offset;r.group.position.x=r.lane+Math.sin(elapsed*.7+r.phase)*.55;if(r.offset>16)r.offset=-90-Math.random()*35});
+ if(playerMixer)playerMixer.update(dt);racers.forEach(r=>r.mixer?.update(dt));
+ document.getElementById('distance').textContent=Math.floor(distance).toLocaleString('fa-IR');document.getElementById('speed').textContent=Math.round(speed*3.6).toLocaleString('fa-IR');document.getElementById('timer').textContent=formatTime(elapsed);const ahead=racers.filter(r=>r.offset>4).length;document.getElementById('place').textContent=(ahead+1).toLocaleString('fa-IR')+' / ۵';document.getElementById('bar').style.width=Math.min(100,distance/8)+'%';
+ if(distance>=800)endGame();
+}
+function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;update(dt);
+ if(player){const target=new THREE.Vector3(player.position.x*.48,3.8,9.5);camera.position.lerp(target,.09);const look=new THREE.Vector3(player.position.x*.35,1.65,-10);camera.lookAt(look)}
+ renderer.render(scene,camera)}
+requestAnimationFrame(animate);
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.65))}
+addEventListener('resize',resize);document.addEventListener('visibilitychange',()=>{last=performance.now()});
+</script>
+</body></html>
